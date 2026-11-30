@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SmartBand · Pasos y calorías</title>
+<meta name="theme-color" content="#0b7a5c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+
+<style>
+  :root {
+    --bg: #f3f6f8; --card: #ffffff; --ink: #14202b; --mute: #5b6b79; --line: #dde4ea;
+    --acc: #0b7a5c; --acc-soft: #e5f4ee; --bad: #b42318; --warn: #a15c07; --ring-bg: #e3e9ee;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e151b; --card: #17212a; --ink: #e8eef3; --mute: #94a4b2; --line: #2a3742;
+      --acc: #3ddc97; --acc-soft: #12312a; --bad: #ff8a80; --warn: #f0b35a; --ring-bg: #263540;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  }
+  main { max-width: 480px; margin: 0 auto; display: grid; gap: 14px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  h1 { font-size: 1.25rem; margin: 0; letter-spacing: .01em; }
+  h2 { font-size: .8rem; margin: 0 0 10px; color: var(--mute); text-transform: uppercase; letter-spacing: .08em; font-weight: 600; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+  .pill { font-size: .8rem; padding: 4px 10px; border-radius: 999px; background: var(--acc-soft); color: var(--acc); white-space: nowrap; }
+  .pill.bad { background: transparent; color: var(--bad); border: 1px solid var(--bad); }
+  .pill.busy { background: transparent; color: var(--warn); border: 1px solid var(--warn); }
+  .pill.off { background: transparent; color: var(--mute); border: 1px solid var(--line); }
+  button {
+    font: inherit; font-weight: 600; border: 0; border-radius: 12px; padding: 13px 16px; cursor: pointer;
+    background: var(--acc); color: #fff; width: 100%; min-height: 48px;
+  }
+  @media (prefers-color-scheme: dark) { button { color: #06231a; } }
+  button.sec { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .hero { display: grid; place-items: center; padding: 8px 0 4px; }
+  .ring { position: relative; width: 200px; height: 200px; }
+  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 12; stroke-linecap: round; }
+  .ring .bg { stroke: var(--ring-bg); }
+  .ring .fg { stroke: var(--acc); stroke-dasharray: 339.292; stroke-dashoffset: 339.292; transition: stroke-dashoffset .6s ease; }
+  .ring .txt { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+  .ring .num { font-size: 2.6rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .ring .sub { color: var(--mute); font-size: .85rem; margin-top: 6px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; margin-top: 14px; }
+  .stat b { display: block; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--mute); font-size: .78rem; }
+  .eq { display: grid; gap: 8px; }
+  .eq div { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+  .eq div:last-child { border: 0; padding: 0; }
+  .eq b { font-variant-numeric: tabular-nums; }
+  label { display: grid; gap: 4px; font-size: .85rem; color: var(--mute); }
+  input {
+    font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 10px; padding: 11px 12px; width: 100%; min-height: 46px;
+  }
+  .form { display: grid; gap: 10px; }
+  .hist { display: flex; align-items: flex-end; gap: 6px; height: 110px; }
+  .hist .bar { flex: 1; display: grid; gap: 4px; align-content: end; justify-items: center; height: 100%; }
+  .hist .col { width: 100%; background: var(--acc); border-radius: 6px 6px 0 0; min-height: 3px; }
+  .hist small { color: var(--mute); font-size: .68rem; }
+  .note { color: var(--mute); font-size: .82rem; }
+  #aviso { display: none; border-color: var(--warn); color: var(--warn); }
+  #toast {
+    position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-size: .9rem;
+    opacity: 0; pointer-events: none; transition: opacity .25s;
+  }
+  #toast.on { opacity: 1; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>SmartBand</h1>
+    <span id="estado" class="pill off">Sin conexión</span>
+  </header>
+
+  <div id="aviso" class="card">
+    Este navegador no permite Bluetooth desde una página web. Abre esta página en <b>Chrome</b> (Android o computadora).
+    En iPhone usa la app gratuita <b>Bluefy</b>.
+  </div>
+
+  <button id="btnConectar">Conectar con la pulsera</button>
+  <button id="btnInstalar" class="sec" style="display:none">Instalar como app en este celular</button>
+
+  <section class="card">
+    <div class="hero">
+      <div class="ring">
+        <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="bg" cx="60" cy="60" r="54"/><circle id="aro" class="fg" cx="60" cy="60" r="54"/></svg>
+        <div class="txt"><div class="num" id="pasos">0</div><div class="sub" id="metaTxt">de 10,000 pasos</div></div>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="kcal">0</b><span>kcal</span></div>
+      <div class="stat"><b id="km">0.0</b><span>km</span></div>
+      <div class="stat"><b id="kj">0</b><span>kJ</span></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Lo que equivalen tus calorías</h2>
+    <div class="eq">
+      <div><span>Plátanos (105 kcal)</span><b id="eqBanana">0</b></div>
+      <div><span>Rebanadas de pizza (285 kcal)</span><b id="eqPizza">0</b></div>
+      <div><span>Refrescos de 355 ml (140 kcal)</span><b id="eqSoda">0</b></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Tus datos (para calcular las calorías)</h2>
+    <div class="form">
+      <div class="row">
+        <label>Peso (kg)<input id="peso" type="number" inputmode="decimal" min="30" max="250" step="0.1" value="70"></label>
+        <label>Estatura (cm)<input id="alt" type="number" inputmode="numeric" min="100" max="230" step="1" value="170"></label>
+      </div>
+      <label>Meta diaria de pasos<input id="meta" type="number" inputmode="numeric" min="1000" max="60000" step="500" value="10000"></label>
+      <button id="btnPerfil" disabled>Guardar en la pulsera</button>
+      <p class="note">La pulsera guarda tu peso y estatura, así que las calorías de su pantalla también se actualizan.
+        Es una estimación (±20 a 30 %), como en cualquier pulsera.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Últimos días</h2>
+    <div class="hist" id="hist"></div>
+    <p class="note" id="histNota">Aún no hay días guardados.</p>
+    <div class="row" style="margin-top:12px">
+      <button class="sec" id="btnDia" disabled>Cerrar día (guardar y reiniciar)</button>
+      <button class="sec" id="btnReset" disabled>Poner pasos en 0</button>
+    </div>
+  </section>
+
+  <p class="note">La pulsera no tiene reloj, por eso el día se cierra desde aquí. Si el contador no se reinicia, los pasos se siguen acumulando.</p>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+const UUID = {
+  svc:  "5a1c0000-8b3e-4d62-9f0a-7c2e1b4d6a10",
+  data: "5a1c0001-8b3e-4d62-9f0a-7c2e1b4d6a10",
+  prof: "5a1c0002-8b3e-4d62-9f0a-7c2e1b4d6a10",
+  cmd:  "5a1c0003-8b3e-4d62-9f0a-7c2e1b4d6a10"
+};
+const $ = (id) => document.getElementById(id);
+const RING = 339.292;
+
+let dev = null, chData = null, chProf = null, chCmd = null;
+let datos = { pasos: 0, kcal: 0, metros: 0 };
+let meta = Number(localStorage.getItem("sb_meta")) || 10000;
+let conectando = false;
+
+function esperar(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+function aviso(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("on");
+  clearTimeout(aviso.t); aviso.t = setTimeout(() => t.classList.remove("on"), 2200);
+}
+
+function estado(txt, clase) {
+  const e = $("estado"); e.textContent = txt; e.className = "pill " + (clase || "off");
+}
+
+function habilitar(on) {
+  ["btnPerfil", "btnDia", "btnReset"].forEach((id) => { $(id).disabled = !on; });
+}
+
+function fmt(n, d = 0) { return n.toLocaleString("es-MX", { minimumFractionDigits: d, maximumFractionDigits: d }); }
+
+function pintar() {
+  const kcal = datos.kcal, km = datos.metros / 1000;
+  $("pasos").textContent = fmt(datos.pasos);
+  $("metaTxt").textContent = "de " + fmt(meta) + " pasos";
+  $("kcal").textContent = fmt(kcal, 0);
+  $("km").textContent = fmt(km, 2);
+  $("kj").textContent = fmt(kcal * 4.184, 0);
+  const prog = Math.min(1, datos.pasos / meta);
+  $("aro").style.strokeDashoffset = String(RING * (1 - prog));
+  $("eqBanana").textContent = fmt(kcal / 105, 1);
+  $("eqPizza").textContent = fmt(kcal / 285, 1);
+  $("eqSoda").textContent = fmt(kcal / 140, 1);
+  guardarHoy();
+}
+
+/* ---------- historial (en el celular) ---------- */
+function hoy() { return new Date().toLocaleDateString("sv-SE"); }
+function leerHist() { try { return JSON.parse(localStorage.getItem("sb_dias")) || {}; } catch (e) { return {}; } }
+function guardarHoy() {
+  if (!dev) return;
+  const h = leerHist(); h[hoy()] = { pasos: datos.pasos, kcal: Math.round(datos.kcal) };
+  localStorage.setItem("sb_dias", JSON.stringify(h));
+  pintarHist();
+}
+function pintarHist() {
+  const h = leerHist(), dias = Object.keys(h).sort().slice(-7), cont = $("hist");
+  cont.textContent = "";
+  $("histNota").style.display = dias.length ? "none" : "block";
+  const max = Math.max(1, ...dias.map((d) => h[d].pasos));
+  dias.forEach((d) => {
+    const b = document.createElement("div"); b.className = "bar";
+    const col = document.createElement("div"); col.className = "col";
+    col.style.height = Math.max(3, Math.round((h[d].pasos / max) * 80)) + "px";
+    col.title = fmt(h[d].pasos) + " pasos · " + fmt(h[d].kcal) + " kcal";
+    const l = document.createElement("small"); l.textContent = d.slice(8) + "/" + d.slice(5, 7);
+    b.append(col, l); cont.append(b);
+  });
+}
+
+/* ---------- Bluetooth ---------- */
+function leerDatos(dv) {
+  datos = { pasos: dv.getUint32(0, true), kcal: dv.getUint32(4, true) / 10, metros: dv.getUint32(8, true) };
+  pintar();
+}
+function leerPerfil(dv) {
+  $("peso").value = (dv.getUint16(0, true) / 10).toFixed(1);
+  $("alt").value = String(dv.getUint16(2, true));
+}
+
+async function abrir() {
+  estado("Conectando…", "busy");
+  const srv = await dev.gatt.connect();
+  const svc = await srv.getPrimaryService(UUID.svc);
+  chData = await svc.getCharacteristic(UUID.data);
+  chProf = await svc.getCharacteristic(UUID.prof);
+  chCmd = await svc.getCharacteristic(UUID.cmd);
+  chData.addEventListener("characteristicvaluechanged", (e) => leerDatos(e.target.value));
+  await chData.startNotifications();
+  leerDatos(await chData.readValue());
+  leerPerfil(await chProf.readValue());
+  estado("Conectado", "");
+  habilitar(true);
+  $("btnConectar").textContent = "Conectado a " + (dev.name || "la pulsera");
+}
+
+async function reintentar() {
+  for (let i = 0; i < 6 && dev && !dev.gatt.connected; i++) {
+    await esperar(2000);
+    try { await abrir(); return; } catch (e) { /* se vuelve a intentar */ }
+  }
+  if (dev && !dev.gatt.connected) {
+    estado("Sin conexión", "bad");
+    $("btnConectar").textContent = "Conectar con la pulsera";
+    $("btnConectar").disabled = false;
+  }
+}
+
+function alDesconectar() {
+  habilitar(false);
+  estado("Reconectando…", "busy");
+  reintentar();
+}
+
+async function conectar() {
+  if (conectando) return;
+  conectando = true; $("btnConectar").disabled = true;
+  try {
+    estado("Buscando…", "busy");
+    // se acepta por servicio O por nombre (SmartBand...); optionalServices permite leer el servicio en ambos casos
+    dev = await navigator.bluetooth.requestDevice({
+      filters: [{ services: [UUID.svc] }, { namePrefix: "SmartBand" }],
+      optionalServices: [UUID.svc]
+    });
+    dev.addEventListener("gattserverdisconnected", alDesconectar);
+    await abrir();
+  } catch (e) {
+    estado(e && e.name === "NotFoundError" ? "Búsqueda cancelada" : "No se pudo conectar", "bad");
+    $("btnConectar").disabled = false;
+    if (e && e.name !== "NotFoundError") aviso(String(e.message || e));
+  } finally { conectando = false; }
+}
+
+async function enviarPerfil() {
+  const w = Math.round(parseFloat($("peso").value) * 10), h = Math.round(parseFloat($("alt").value));
+  if (!(w >= 300 && w <= 2500) || !(h >= 100 && h <= 230)) { aviso("Revisa el peso (30–250 kg) y la estatura (100–230 cm)"); return; }
+  const dv = new DataView(new ArrayBuffer(4));
+  dv.setUint16(0, w, true); dv.setUint16(2, h, true);
+  try { await chProf.writeValue(dv.buffer); aviso("Guardado en la pulsera"); } catch (e) { aviso("No se pudo guardar"); }
+}
+
+async function comando(n) { await chCmd.writeValue(Uint8Array.of(n)); }
+
+$("btnConectar").addEventListener("click", conectar);
+$("btnPerfil").addEventListener("click", enviarPerfil);
+$("meta").addEventListener("change", () => {
+  const m = Math.round(Number($("meta").value));
+  if (m >= 1000 && m <= 60000) { meta = m; localStorage.setItem("sb_meta", String(m)); pintar(); }
+});
+$("btnReset").addEventListener("click", async () => {
+  if (!confirm("¿Poner los pasos en 0?")) return;
+  try { await comando(1); aviso("Pasos en 0"); } catch (e) { aviso("No se pudo reiniciar"); }
+});
+$("btnDia").addEventListener("click", async () => {
+  if (!confirm("¿Guardar el día de hoy y reiniciar el contador?")) return;
+  guardarHoy();
+  try { await comando(1); aviso("Día guardado"); } catch (e) { aviso("No se pudo reiniciar"); }
+});
+
+/* ---------- instalacion como app ---------- */
+let promptInstalar = null;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); promptInstalar = e; $("btnInstalar").style.display = "block"; });
+$("btnInstalar").addEventListener("click", async () => {
+  if (!promptInstalar) return;
+  promptInstalar.prompt();
+  await promptInstalar.userChoice;
+  promptInstalar = null; $("btnInstalar").style.display = "none";
+});
+window.addEventListener("appinstalled", () => { $("btnInstalar").style.display = "none"; aviso("App instalada"); });
+if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+
+$("meta").value = String(meta);
+if (!("bluetooth" in navigator)) { $("aviso").style.display = "block"; $("btnConectar").disabled = true; }
+pintar();
+pintarHist();
+</script>
+</body>
+</html>
