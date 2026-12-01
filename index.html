@@ -3,420 +3,823 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>SmartBand · Pasos y calorías</title>
-<meta name="theme-color" content="#0b7a5c">
+<title>SmartBand-Pasos · Monitor BLE</title>
+<meta name="theme-color" content="#0b1215">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 
 <style>
   :root {
-    --bg: #f3f6f8; --card: #ffffff; --ink: #14202b; --mute: #5b6b79; --line: #dde4ea;
-    --acc: #0b7a5c; --acc-soft: #e5f4ee; --bad: #b42318; --warn: #a15c07; --ring-bg: #e3e9ee;
+    --bg: #0b1215;
+    --card: #131e24;
+    --card-alt: #19272f;
+    --ink: #eef4f7;
+    --mute: #8ea1ad;
+    --line: #23343e;
+    --acc: #2ee59d;
+    --acc-dark: #062619;
+    --acc-soft: rgba(46, 229, 157, 0.14);
+    --bad: #ff6b6b;
+    --bad-soft: rgba(255, 107, 107, 0.14);
+    --warn: #f7b731;
+    --ring-bg: #1e2e36;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0e151b; --card: #17212a; --ink: #e8eef3; --mute: #94a4b2; --line: #2a3742;
-      --acc: #3ddc97; --acc-soft: #12312a; --bad: #ff8a80; --warn: #f0b35a; --ring-bg: #263540;
-    }
-  }
-  * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { -webkit-text-size-adjust: 100%; background: var(--bg); }
   body {
-    margin: 0; background: var(--bg); color: var(--ink);
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
     font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+    padding: max(16px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom));
   }
+
   main { max-width: 480px; margin: 0 auto; display: grid; gap: 14px; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  h1 { font-size: 1.25rem; margin: 0; letter-spacing: .01em; }
-  h2 { font-size: .8rem; margin: 0 0 10px; color: var(--mute); text-transform: uppercase; letter-spacing: .08em; font-weight: 600; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
-  .pill { font-size: .8rem; padding: 4px 10px; border-radius: 999px; background: var(--acc-soft); color: var(--acc); white-space: nowrap; }
-  .pill.bad { background: transparent; color: var(--bad); border: 1px solid var(--bad); }
-  .pill.busy { background: transparent; color: var(--warn); border: 1px solid var(--warn); }
-  .pill.off { background: transparent; color: var(--mute); border: 1px solid var(--line); }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 2px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand img { width: 32px; height: 32px; border-radius: 8px; }
+  h1 { font-size: 1.25rem; margin: 0; font-weight: 700; letter-spacing: -0.01em; }
+  h2 {
+    font-size: 0.78rem;
+    margin: 0 0 12px;
+    color: var(--mute);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-weight: 700;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 18px;
+  }
+
+  .pill {
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: var(--acc-soft);
+    color: var(--acc);
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .pill::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .pill.bad { background: var(--bad-soft); color: var(--bad); }
+  .pill.busy { background: rgba(247, 183, 49, 0.14); color: var(--warn); }
+  .pill.off { background: var(--card-alt); color: var(--mute); }
+
   button {
-    font: inherit; font-weight: 600; border: 0; border-radius: 12px; padding: 13px 16px; cursor: pointer;
-    background: var(--acc); color: #fff; width: 100%; min-height: 48px;
+    font: inherit;
+    font-weight: 700;
+    border: 0;
+    border-radius: 14px;
+    padding: 14px 18px;
+    cursor: pointer;
+    background: var(--acc);
+    color: var(--acc-dark);
+    width: 100%;
+    min-height: 52px;
+    transition: transform 0.1s ease, opacity 0.2s ease;
   }
-  @media (prefers-color-scheme: dark) { button { color: #06231a; } }
-  button.sec { background: transparent; color: var(--ink); border: 1px solid var(--line); }
-  button:disabled { opacity: .45; cursor: not-allowed; }
+  button:active:not(:disabled) { transform: scale(0.985); }
+  button.hero-btn {
+    font-size: 1.05rem;
+    min-height: 58px;
+    box-shadow: 0 6px 20px rgba(46, 229, 157, 0.22);
+  }
+  button.sec {
+    background: var(--card-alt);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    font-weight: 600;
+  }
+  button.danger {
+    background: var(--bad-soft);
+    color: var(--bad);
+    border: 1px solid rgba(255, 107, 107, 0.35);
+    font-weight: 600;
+  }
+  button:disabled { opacity: 0.42; cursor: not-allowed; box-shadow: none; }
+
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .hero { display: grid; place-items: center; padding: 8px 0 4px; }
-  .ring { position: relative; width: 200px; height: 200px; }
+
+  /* Anillo principal */
+  .hero { display: grid; place-items: center; padding: 6px 0 8px; }
+  .ring { position: relative; width: 224px; height: 224px; }
   .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
-  .ring circle { fill: none; stroke-width: 12; stroke-linecap: round; }
+  .ring circle { fill: none; stroke-width: 13; stroke-linecap: round; }
   .ring .bg { stroke: var(--ring-bg); }
-  .ring .fg { stroke: var(--acc); stroke-dasharray: 339.292; stroke-dashoffset: 339.292; transition: stroke-dashoffset .6s ease; }
-  .ring .txt { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
-  .ring .num { font-size: 2.6rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-  .ring .sub { color: var(--mute); font-size: .85rem; margin-top: 6px; }
-  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; margin-top: 14px; }
-  .stat b { display: block; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
-  .stat span { color: var(--mute); font-size: .78rem; }
-  .eq { display: grid; gap: 8px; }
-  .eq div { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
-  .eq div:last-child { border: 0; padding: 0; }
-  .eq b { font-variant-numeric: tabular-nums; }
-  label { display: grid; gap: 4px; font-size: .85rem; color: var(--mute); }
+  .ring .fg {
+    stroke: var(--acc);
+    stroke-dasharray: 339.292;
+    stroke-dashoffset: 339.292;
+    transition: stroke-dashoffset 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .ring .txt {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    text-align: center;
+    padding: 0 16px;
+  }
+  .ring .num {
+    font-size: 3rem;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .ring .sub { color: var(--mute); font-size: 0.85rem; margin-top: 8px; font-weight: 500; }
+  .ring .pct { color: var(--acc); font-size: 0.8rem; font-weight: 700; margin-top: 2px; }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    text-align: center;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+  }
+  .stat b { display: block; font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--mute); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+
+  /* Gráfica 7 días */
+  .hist-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .hist-header h2 { margin: 0; }
+  .hist-legend { font-size: 0.75rem; color: var(--mute); }
+  .hist-wrap { position: relative; padding-top: 14px; }
+  .goal-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    border-top: 1px dashed rgba(46, 229, 157, 0.45);
+    pointer-events: none;
+    z-index: 1;
+  }
+  .goal-line span {
+    position: absolute;
+    right: 0;
+    top: -15px;
+    font-size: 0.68rem;
+    color: var(--acc);
+    background: var(--card);
+    padding: 0 4px;
+  }
+  .hist {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    align-items: end;
+    gap: 8px;
+    height: 135px;
+    position: relative;
+    z-index: 2;
+  }
+  .hist .bar {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    height: 100%;
+    gap: 5px;
+  }
+  .hist .val {
+    font-size: 0.65rem;
+    color: var(--mute);
+    font-variant-numeric: tabular-nums;
+  }
+  .hist .col {
+    width: 100%;
+    max-width: 34px;
+    background: var(--card-alt);
+    border: 1px solid var(--line);
+    border-radius: 8px 8px 4px 4px;
+    min-height: 4px;
+    transition: height 0.4s ease, background 0.3s ease;
+  }
+  .hist .col.has-data { background: rgba(46, 229, 157, 0.45); border-color: rgba(46, 229, 157, 0.6); }
+  .hist .col.goal-met { background: var(--acc); border-color: var(--acc); box-shadow: 0 0 12px rgba(46, 229, 157, 0.25); }
+  .hist small { color: var(--mute); font-size: 0.7rem; font-weight: 600; }
+  .hist .bar.today small { color: var(--acc); }
+
+  /* Equivalencias */
+  .eq { display: grid; gap: 10px; }
+  .eq div {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 9px;
+    font-size: 0.92rem;
+  }
+  .eq div:last-child { border: 0; padding-bottom: 0; }
+  .eq b { font-variant-numeric: tabular-nums; color: var(--acc); font-size: 1rem; }
+
+  /* Formulario */
+  label { display: grid; gap: 5px; font-size: 0.84rem; color: var(--mute); font-weight: 500; }
   input {
-    font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
-    border-radius: 10px; padding: 11px 12px; width: 100%; min-height: 46px;
+    font: inherit;
+    font-weight: 600;
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 14px;
+    width: 100%;
+    min-height: 48px;
   }
-  .form { display: grid; gap: 10px; }
-  .hist { display: flex; align-items: flex-end; gap: 6px; height: 110px; }
-  .hist .bar { flex: 1; display: grid; gap: 4px; align-content: end; justify-items: center; height: 100%; }
-  .hist .col { width: 100%; background: var(--acc); border-radius: 6px 6px 0 0; min-height: 3px; }
-  .hist small { color: var(--mute); font-size: .68rem; }
-  .note { color: var(--mute); font-size: .82rem; }
-  #aviso { display: none; border-color: var(--warn); color: var(--warn); }
+  input:focus { outline: none; border-color: var(--acc); }
+  .form { display: grid; gap: 12px; }
+  .note { color: var(--mute); font-size: 0.8rem; margin: 0; line-height: 1.4; }
+
+  #aviso { display: none; border-color: var(--warn); color: var(--warn); background: rgba(247, 183, 49, 0.08); }
+
+  /* Modal de confirmación */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 10, 13, 0.78);
+    backdrop-filter: blur(4px);
+    display: none;
+    place-items: center;
+    padding: 20px;
+    z-index: 100;
+  }
+  .modal-backdrop.open { display: grid; }
+  .modal {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 22px;
+    max-width: 380px;
+    width: 100%;
+    display: grid;
+    gap: 14px;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+  }
+  .modal h3 { margin: 0; font-size: 1.15rem; }
+  .modal p { margin: 0; color: var(--mute); font-size: 0.92rem; }
+
+  /* Toast */
   #toast {
-    position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%);
-    background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-size: .9rem;
-    opacity: 0; pointer-events: none; transition: opacity .25s;
+    position: fixed;
+    left: 50%;
+    bottom: max(22px, env(safe-area-inset-bottom));
+    transform: translateX(-50%) translateY(10px);
+    background: var(--ink);
+    color: var(--bg);
+    font-weight: 600;
+    padding: 11px 18px;
+    border-radius: 999px;
+    font-size: 0.88rem;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+    z-index: 90;
+    white-space: nowrap;
   }
-  #toast.on { opacity: 1; }
+  #toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1>SmartBand</h1>
-    <span id="estado" class="pill off">Sin conexión</span>
+    <div class="brand">
+      <img src="icon-192.png" alt="SmartBand">
+      <h1>SmartBand-Pasos</h1>
+    </div>
+    <span id="estado" class="pill off">Desconectado</span>
   </header>
 
   <div id="aviso" class="card">
-    Este navegador no permite Bluetooth desde una página web. Abre esta página en <b>Chrome</b> (Android o computadora).
-    En iPhone usa la app gratuita <b>Bluefy</b>.
+    Este navegador no soporta Web Bluetooth. Abre esta app en <b>Chrome</b> (Android, Windows o macOS). En iPhone usa <b>Bluefy</b>.
   </div>
 
-  <button id="btnConectar">Conectar con la pulsera</button>
-  <button id="btnInstalar" class="sec" style="display:none">Instalar como app en este celular</button>
+  <button id="btnConectar" class="hero-btn">Conectar Podómetro</button>
+  <button id="btnInstalar" class="sec" style="display:none">Instalar app en pantalla de inicio</button>
 
   <section class="card">
     <div class="hero">
       <div class="ring">
-        <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="bg" cx="60" cy="60" r="54"/><circle id="aro" class="fg" cx="60" cy="60" r="54"/></svg>
-        <div class="txt"><div class="num" id="pasos">0</div><div class="sub" id="metaTxt">de 10,000 pasos</div></div>
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+          <circle class="bg" cx="60" cy="60" r="54"/>
+          <circle id="aro" class="fg" cx="60" cy="60" r="54"/>
+        </svg>
+        <div class="txt">
+          <div class="num" id="pasos">0</div>
+          <div class="sub" id="metaTxt">de 10,000 pasos</div>
+          <div class="pct" id="pctTxt">0 %</div>
+        </div>
       </div>
     </div>
     <div class="stats">
       <div class="stat"><b id="kcal">0</b><span>kcal</span></div>
-      <div class="stat"><b id="km">0.0</b><span>km</span></div>
+      <div class="stat"><b id="km">0.00</b><span>km</span></div>
       <div class="stat"><b id="kj">0</b><span>kJ</span></div>
     </div>
   </section>
 
   <section class="card">
-    <h2>Lo que equivalen tus calorías</h2>
+    <div class="hist-header">
+      <h2>Últimos 7 días</h2>
+      <span class="hist-legend" id="histPromedio">Promedio: 0 pasos</span>
+    </div>
+    <div class="hist-wrap">
+      <div class="goal-line" id="goalLine"><span id="goalLineTxt">Meta 10k</span></div>
+      <div class="hist" id="hist"></div>
+    </div>
+    <div class="row" style="margin-top:16px">
+      <button class="sec" id="btnDia" disabled>Cerrar día</button>
+      <button class="danger" id="btnReset" disabled>Reiniciar pasos a 0</button>
+    </div>
+    <p class="note" style="margin-top:10px">El historial diario se respalda automáticamente en este teléfono.</p>
+  </section>
+
+  <section class="card">
+    <h2>Equivalencia energética</h2>
     <div class="eq">
-      <div><span>Plátanos (105 kcal)</span><b id="eqBanana">0</b></div>
-      <div><span>Rebanadas de pizza (285 kcal)</span><b id="eqPizza">0</b></div>
-      <div><span>Refrescos de 355 ml (140 kcal)</span><b id="eqSoda">0</b></div>
+      <div><span>Plátanos (105 kcal)</span><b id="eqBanana">0.0</b></div>
+      <div><span>Rebanadas de pizza (285 kcal)</span><b id="eqPizza">0.0</b></div>
+      <div><span>Refrescos 355 ml (140 kcal)</span><b id="eqSoda">0.0</b></div>
     </div>
   </section>
 
   <section class="card">
-    <h2>Tus datos (para calcular las calorías)</h2>
+    <h2>Perfil biométrico y meta</h2>
     <div class="form">
       <div class="row">
-        <label>Peso (kg)<input id="peso" type="number" inputmode="decimal" min="30" max="250" step="0.1" value="70"></label>
-        <label>Estatura (cm)<input id="alt" type="number" inputmode="numeric" min="100" max="230" step="1" value="170"></label>
+        <label>Peso (kg)
+          <input id="peso" type="number" inputmode="decimal" min="30" max="250" step="0.1" value="70.0">
+        </label>
+        <label>Estatura (cm)
+          <input id="alt" type="number" inputmode="numeric" min="100" max="230" step="1" value="170">
+        </label>
       </div>
-      <label>Meta diaria de pasos<input id="meta" type="number" inputmode="numeric" min="1000" max="60000" step="500" value="10000"></label>
-      <button id="btnPerfil" disabled>Guardar en la pulsera</button>
-      <p class="note">La pulsera guarda tu peso y estatura, así que las calorías de su pantalla también se actualizan.
-        Es una estimación (±20 a 30 %), como en cualquier pulsera.</p>
+      <label>Meta diaria de pasos
+        <input id="meta" type="number" inputmode="numeric" min="1000" max="60000" step="500" value="10000">
+      </label>
+      <button id="btnPerfil" disabled>Guardar perfil en ESP32</button>
+      <p class="note">Envía tu peso y estatura al XIAO ESP32-C3 (comando 2) para persistir el cálculo de distancia y calorías en memoria flash.</p>
     </div>
   </section>
-
-  <section class="card">
-    <h2>Calibrar el contador de pasos</h2>
-    <div class="form">
-      <p class="note" style="margin:0">Graba una caminata para ajustar el contador con tus datos reales.
-        Mantén esta pantalla abierta mientras caminas (se queda encendida sola) y cuenta tus pasos o usa tu app de salud.</p>
-      <button id="btnGrabar" disabled>Grabar caminata</button>
-      <div id="recInfo" class="note">Sin grabación.</div>
-      <label>Pasos reales de esa caminata<input id="pasosReales" type="number" inputmode="numeric" min="0" step="1" placeholder="Ej. 150"></label>
-      <div class="row">
-        <button class="sec" id="btnCsv" disabled>Descargar CSV</button>
-        <button class="sec" id="btnCompartir" disabled>Compartir CSV</button>
-      </div>
-    </div>
-  </section>
-
-  <section class="card">
-    <h2>Últimos días</h2>
-    <div class="hist" id="hist"></div>
-    <p class="note" id="histNota">Aún no hay días guardados.</p>
-    <div class="row" style="margin-top:12px">
-      <button class="sec" id="btnDia" disabled>Cerrar día (guardar y reiniciar)</button>
-      <button class="sec" id="btnReset" disabled>Poner pasos en 0</button>
-    </div>
-  </section>
-
-  <p class="note">La pulsera no tiene reloj, por eso el día se cierra desde aquí. Si el contador no se reinicia, los pasos se siguen acumulando.</p>
 </main>
+
+<!-- Modal de confirmación -->
+<div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal">
+    <h3 id="modalTitle">¿Reiniciar pasos a 0?</h3>
+    <p id="modalDesc">Esta acción pondrá en cero el contador actual del podómetro.</p>
+    <div class="row">
+      <button id="modalCancel" class="sec">Cancelar</button>
+      <button id="modalConfirm" class="danger">Confirmar</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>
 "use strict";
+
+/* UUIDs exactos del firmware XIAO ESP32-C3 */
 const UUID = {
   svc:  "5a1c0000-8b3e-4d62-9f0a-7c2e1b4d6a10",
   data: "5a1c0001-8b3e-4d62-9f0a-7c2e1b4d6a10",
   prof: "5a1c0002-8b3e-4d62-9f0a-7c2e1b4d6a10",
-  cmd:  "5a1c0003-8b3e-4d62-9f0a-7c2e1b4d6a10",
-  raw:  "5a1c0004-8b3e-4d62-9f0a-7c2e1b4d6a10"
+  cmd:  "5a1c0003-8b3e-4d62-9f0a-7c2e1b4d6a10"
 };
+
 const $ = (id) => document.getElementById(id);
 const RING = 339.292;
+const DIAS_SEMANA = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 
-let dev = null, chData = null, chProf = null, chCmd = null, chRaw = null;
+let dev = null;
+let chData = null;
+let chProf = null;
+let chCmd = null;
 let datos = { pasos: 0, kcal: 0, metros: 0 };
 let meta = Number(localStorage.getItem("sb_meta")) || 10000;
 let conectando = false;
-
-function esperar(ms) { return new Promise((r) => setTimeout(r, ms)); }
+let timerReconexion = null;
 
 function aviso(msg) {
-  const t = $("toast"); t.textContent = msg; t.classList.add("on");
-  clearTimeout(aviso.t); aviso.t = setTimeout(() => t.classList.remove("on"), 2200);
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("on");
+  clearTimeout(aviso.t);
+  aviso.t = setTimeout(() => t.classList.remove("on"), 2400);
 }
 
-function estado(txt, clase) {
-  const e = $("estado"); e.textContent = txt; e.className = "pill " + (clase || "off");
+function setEstado(txt, clase) {
+  const e = $("estado");
+  e.textContent = txt;
+  e.className = "pill " + (clase || "off");
 }
 
-function habilitar(on) {
+function habilitarControles(on) {
   ["btnPerfil", "btnDia", "btnReset"].forEach((id) => { $(id).disabled = !on; });
-  $("btnGrabar").disabled = !(on && chRaw);
 }
 
-function fmt(n, d = 0) { return n.toLocaleString("es-MX", { minimumFractionDigits: d, maximumFractionDigits: d }); }
-
-function pintar() {
-  const kcal = datos.kcal, km = datos.metros / 1000;
-  $("pasos").textContent = fmt(datos.pasos);
-  $("metaTxt").textContent = "de " + fmt(meta) + " pasos";
-  $("kcal").textContent = fmt(kcal, 0);
-  $("km").textContent = fmt(km, 2);
-  $("kj").textContent = fmt(kcal * 4.184, 0);
-  const prog = Math.min(1, datos.pasos / meta);
-  $("aro").style.strokeDashoffset = String(RING * (1 - prog));
-  $("eqBanana").textContent = fmt(kcal / 105, 1);
-  $("eqPizza").textContent = fmt(kcal / 285, 1);
-  $("eqSoda").textContent = fmt(kcal / 140, 1);
-  guardarHoy();
+function fmt(n, d = 0) {
+  return n.toLocaleString("es-MX", { minimumFractionDigits: d, maximumFractionDigits: d });
 }
 
-/* ---------- historial (en el celular) ---------- */
-function hoy() { return new Date().toLocaleDateString("sv-SE"); }
-function leerHist() { try { return JSON.parse(localStorage.getItem("sb_dias")) || {}; } catch (e) { return {}; } }
-function guardarHoy() {
-  if (!dev) return;
-  const h = leerHist(); h[hoy()] = { pasos: datos.pasos, kcal: Math.round(datos.kcal) };
-  localStorage.setItem("sb_dias", JSON.stringify(h));
-  pintarHist();
+function fechaISO(offsetDias = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDias);
+  return d.toLocaleDateString("sv-SE"); // YYYY-MM-DD en zona horaria local
 }
-function pintarHist() {
-  const h = leerHist(), dias = Object.keys(h).sort().slice(-7), cont = $("hist");
-  cont.textContent = "";
-  $("histNota").style.display = dias.length ? "none" : "block";
-  const max = Math.max(1, ...dias.map((d) => h[d].pasos));
-  dias.forEach((d) => {
-    const b = document.createElement("div"); b.className = "bar";
-    const col = document.createElement("div"); col.className = "col";
-    col.style.height = Math.max(3, Math.round((h[d].pasos / max) * 80)) + "px";
-    col.title = fmt(h[d].pasos) + " pasos · " + fmt(h[d].kcal) + " kcal";
-    const l = document.createElement("small"); l.textContent = d.slice(8) + "/" + d.slice(5, 7);
-    b.append(col, l); cont.append(b);
+
+/* ---------- Modal accesible ---------- */
+function confirmarAccion(titulo, descripcion, textoBoton = "Confirmar") {
+  return new Promise((resolve) => {
+    $("modalTitle").textContent = titulo;
+    $("modalDesc").textContent = descripcion;
+    $("modalConfirm").textContent = textoBoton;
+    $("modalBackdrop").classList.add("open");
+
+    const limpiar = (resultado) => {
+      $("modalBackdrop").classList.remove("open");
+      $("modalCancel").onclick = null;
+      $("modalConfirm").onclick = null;
+      $("modalBackdrop").onclick = null;
+      resolve(resultado);
+    };
+
+    $("modalCancel").onclick = () => limpiar(false);
+    $("modalConfirm").onclick = () => limpiar(true);
+    $("modalBackdrop").onclick = (e) => { if (e.target === $("modalBackdrop")) limpiar(false); };
   });
 }
 
-/* ---------- Bluetooth ---------- */
+/* ---------- Renderizado UI e Historial ---------- */
+function leerHist() {
+  try { return JSON.parse(localStorage.getItem("sb_dias")) || {}; }
+  catch (e) { return {}; }
+}
+
+function guardarHoy() {
+  const h = leerHist();
+  const claveHoy = fechaISO(0);
+  // Si el ESP32 sigue conectado, guardamos el valor vivo (o el máximo acumulado si se reinició a mitad del día)
+  h[claveHoy] = {
+    pasos: datos.pasos,
+    kcal: Math.round(datos.kcal),
+    metros: datos.metros
+  };
+  localStorage.setItem("sb_dias", JSON.stringify(h));
+  pintarHist();
+}
+
+function pintarHist() {
+  const h = leerHist();
+  const cont = $("hist");
+  cont.textContent = "";
+
+  const ultimos7 = [];
+  for (let i = -6; i <= 0; i++) {
+    const iso = fechaISO(i);
+    const dObj = new Date(iso + "T12:00:00");
+    const reg = h[iso] || { pasos: 0, kcal: 0 };
+    ultimos7.push({
+      iso,
+      etiqueta: i === 0 ? "Hoy" : DIAS_SEMANA[dObj.getDay()],
+      pasos: reg.pasos || 0,
+      kcal: reg.kcal || 0,
+      esHoy: i === 0
+    });
+  }
+
+  const maxPasos = Math.max(meta, ...ultimos7.map((d) => d.pasos));
+  const suma7 = ultimos7.reduce((acc, d) => acc + d.pasos, 0);
+  $("histPromedio").textContent = "Promedio: " + fmt(Math.round(suma7 / 7)) + " pasos";
+
+  // Posición proporcional de la línea de meta
+  const alturaMaxPx = 96;
+  const posMetaPx = Math.round((meta / maxPasos) * alturaMaxPx);
+  $("goalLine").style.bottom = (22 + posMetaPx) + "px";
+  $("goalLineTxt").textContent = "Meta " + (meta >= 1000 ? (meta / 1000).toFixed(meta % 1000 === 0 ? 0 : 1) + "k" : meta);
+
+  ultimos7.forEach((dia) => {
+    const bar = document.createElement("div");
+    bar.className = "bar" + (dia.esHoy ? " today" : "");
+
+    const val = document.createElement("span");
+    val.className = "val";
+    val.textContent = dia.pasos >= 1000 ? (dia.pasos / 1000).toFixed(1) + "k" : (dia.pasos > 0 ? dia.pasos : "");
+
+    const col = document.createElement("div");
+    col.className = "col";
+    if (dia.pasos >= meta) col.classList.add("goal-met");
+    else if (dia.pasos > 0) col.classList.add("has-data");
+
+    const hPx = dia.pasos > 0 ? Math.max(6, Math.round((dia.pasos / maxPasos) * alturaMaxPx)) : 4;
+    col.style.height = hPx + "px";
+    col.title = `${dia.iso}: ${fmt(dia.pasos)} pasos (${fmt(dia.kcal)} kcal)`;
+
+    const lbl = document.createElement("small");
+    lbl.textContent = dia.etiqueta;
+
+    bar.append(val, col, lbl);
+    cont.append(bar);
+  });
+}
+
+function pintar() {
+  const kcal = datos.kcal;
+  const km = datos.metros / 1000;
+  const pct = Math.round((datos.pasos / meta) * 100);
+
+  $("pasos").textContent = fmt(datos.pasos);
+  $("metaTxt").textContent = "de " + fmt(meta) + " pasos";
+  $("pctTxt").textContent = pct + " % completado";
+  $("kcal").textContent = fmt(kcal, 0);
+  $("km").textContent = fmt(km, 2);
+  $("kj").textContent = fmt(kcal * 4.184, 0);
+
+  const prog = Math.min(1, datos.pasos / meta);
+  $("aro").style.strokeDashoffset = String(RING * (1 - prog));
+
+  $("eqBanana").textContent = fmt(kcal / 105, 1);
+  $("eqPizza").textContent = fmt(kcal / 285, 1);
+  $("eqSoda").textContent = fmt(kcal / 140, 1);
+
+  if (dev && dev.gatt.connected) guardarHoy();
+}
+
+/* ---------- Web Bluetooth API + Reconexión Automática ---------- */
 function leerDatos(dv) {
-  datos = { pasos: dv.getUint32(0, true), kcal: dv.getUint32(4, true) / 10, metros: dv.getUint32(8, true) };
+  if (dv.byteLength < 12) return;
+  datos = {
+    pasos: dv.getUint32(0, true),
+    kcal: dv.getUint32(4, true) / 10,
+    metros: dv.getUint32(8, true)
+  };
   pintar();
 }
+
 function leerPerfil(dv) {
+  if (dv.byteLength < 4) return;
   $("peso").value = (dv.getUint16(0, true) / 10).toFixed(1);
   $("alt").value = String(dv.getUint16(2, true));
 }
 
-async function abrir() {
-  estado("Conectando…", "busy");
-  const srv = await dev.gatt.connect();
-  const svc = await srv.getPrimaryService(UUID.svc);
-  chData = await svc.getCharacteristic(UUID.data);
-  chProf = await svc.getCharacteristic(UUID.prof);
-  chCmd = await svc.getCharacteristic(UUID.cmd);
-  try { chRaw = await svc.getCharacteristic(UUID.raw); } catch (e) { chRaw = null; }
-  chData.addEventListener("characteristicvaluechanged", (e) => leerDatos(e.target.value));
-  await chData.startNotifications();
-  leerDatos(await chData.readValue());
-  leerPerfil(await chProf.readValue());
-  estado("Conectado", "");
-  habilitar(true);
-  $("btnConectar").textContent = "Conectado a " + (dev.name || "la pulsera");
+function detenerReconexion() {
+  if (timerReconexion) {
+    clearInterval(timerReconexion);
+    timerReconexion = null;
+  }
 }
 
-async function reintentar() {
-  for (let i = 0; i < 6 && dev && !dev.gatt.connected; i++) {
-    await esperar(2000);
-    try { await abrir(); return; } catch (e) { /* se vuelve a intentar */ }
-  }
-  if (dev && !dev.gatt.connected) {
-    estado("Sin conexión", "bad");
-    $("btnConectar").textContent = "Conectar con la pulsera";
-    $("btnConectar").disabled = false;
-  }
+async function suscribirGATT() {
+  detenerReconexion();
+  setEstado("Sincronizando…", "busy");
+
+  const srv = await dev.gatt.connect();
+  const svc = await srv.getPrimaryService(UUID.svc);
+
+  chData = await svc.getCharacteristic(UUID.data);
+  chProf = await svc.getCharacteristic(UUID.prof);
+  chCmd  = await svc.getCharacteristic(UUID.cmd);
+
+  chData.oncharacteristicvaluechanged = (e) => leerDatos(e.target.value);
+  await chData.startNotifications();
+
+  leerDatos(await chData.readValue());
+  leerPerfil(await chProf.readValue());
+
+  setEstado("Conectado", "");
+  habilitarControles(true);
+  $("btnConectar").textContent = "Conectado · " + (dev.name || "SmartBand-Pasos");
+  $("btnConectar").disabled = true;
+}
+
+function iniciarBucleReconexion() {
+  if (timerReconexion || !dev) return;
+  setEstado("Reconectando…", "busy");
+  $("btnConectar").textContent = "Buscando señal de podómetro…";
+  $("btnConectar").disabled = false;
+
+  timerReconexion = setInterval(async () => {
+    if (!dev || dev.gatt.connected || conectando) return;
+    try {
+      conectando = true;
+      await suscribirGATT();
+      aviso("Podómetro reconectado");
+    } catch (e) {
+      // Sigue fuera de rango; reintentará en 3 segundos
+    } finally {
+      conectando = false;
+    }
+  }, 3000);
 }
 
 function alDesconectar() {
-  if (rec.on) cerrarGrab(false);
-  habilitar(false);
-  estado("Reconectando…", "busy");
-  reintentar();
+  habilitarControles(false);
+  iniciarBucleReconexion();
+}
+
+async function intentarAutoConectarPrevio() {
+  if (!navigator.bluetooth || !navigator.bluetooth.getDevices) return false;
+  try {
+    const dispositivos = await navigator.bluetooth.getDevices();
+    const previo = dispositivos.find((d) => d.name === "SmartBand-Pasos" || (d.name && d.name.startsWith("SmartBand")));
+    if (!previo) return false;
+
+    dev = previo;
+    dev.ongattserverdisconnected = alDesconectar;
+    await suscribirGATT();
+    return true;
+  } catch (e) {
+    return false;
+  }
 }
 
 async function conectar() {
   if (conectando) return;
-  conectando = true; $("btnConectar").disabled = true;
+  detenerReconexion();
+  conectando = true;
+  $("btnConectar").disabled = true;
+
   try {
-    estado("Buscando…", "busy");
-    // se acepta por servicio O por nombre (SmartBand...); optionalServices permite leer el servicio en ambos casos
+    // 1. Si ya tenemos referencia del dispositivo en memoria, intentamos reconectar directo
+    if (dev) {
+      await suscribirGATT();
+      return;
+    }
+
+    // 2. Intentar recuperar dispositivo ya emparejado sin abrir menú del sistema
+    setEstado("Buscando guardado…", "busy");
+    if (await intentarAutoConectarPrevio()) {
+      aviso("Conectado automáticamente");
+      return;
+    }
+
+    // 3. Respaldo: abrir selector nativo de Web Bluetooth
+    setEstado("Seleccionando…", "busy");
     dev = await navigator.bluetooth.requestDevice({
-      filters: [{ services: [UUID.svc] }, { namePrefix: "SmartBand" }],
+      filters: [{ name: "SmartBand-Pasos" }, { services: [UUID.svc] }],
       optionalServices: [UUID.svc]
     });
-    dev.addEventListener("gattserverdisconnected", alDesconectar);
-    await abrir();
+    dev.ongattserverdisconnected = alDesconectar;
+    await suscribirGATT();
+    aviso("Podómetro vinculado");
   } catch (e) {
-    estado(e && e.name === "NotFoundError" ? "Búsqueda cancelada" : "No se pudo conectar", "bad");
+    const cancelado = e && e.name === "NotFoundError";
+    setEstado(cancelado ? "Desconectado" : "Error de enlace", cancelado ? "off" : "bad");
+    $("btnConectar").textContent = "Conectar Podómetro";
     $("btnConectar").disabled = false;
-    if (e && e.name !== "NotFoundError") aviso(String(e.message || e));
-  } finally { conectando = false; }
+    if (!cancelado) aviso("No se pudo conectar: " + (e.message || e));
+  } finally {
+    conectando = false;
+  }
 }
 
-async function enviarPerfil() {
-  const w = Math.round(parseFloat($("peso").value) * 10), h = Math.round(parseFloat($("alt").value));
-  if (!(w >= 300 && w <= 2500) || !(h >= 100 && h <= 230)) { aviso("Revisa el peso (30–250 kg) y la estatura (100–230 cm)"); return; }
+/* ---------- Comandos y Perfil ---------- */
+async function enviarComando(codigo) {
+  if (!chCmd) throw new Error("Sin característica de comandos");
+  await chCmd.writeValue(Uint8Array.of(codigo));
+}
+
+async function guardarPerfil() {
+  const peso = parseFloat($("peso").value);
+  const alt = parseInt($("alt").value, 10);
+
+  if (!(peso >= 30 && peso <= 250) || !(alt >= 100 && alt <= 230)) {
+    aviso("Verifica peso (30–250 kg) y estatura (100–230 cm)");
+    return;
+  }
+
   const dv = new DataView(new ArrayBuffer(4));
-  dv.setUint16(0, w, true); dv.setUint16(2, h, true);
-  try { await chProf.writeValue(dv.buffer); aviso("Guardado en la pulsera"); } catch (e) { aviso("No se pudo guardar"); }
-}
+  dv.setUint16(0, Math.round(peso * 10), true);
+  dv.setUint16(2, alt, true);
 
-async function comando(n) { await chCmd.writeValue(Uint8Array.of(n)); }
-
-/* ---------- calibracion: grabar el acelerometro ---------- */
-const rec = { on: false, rows: [], pkt: 0, last: null, lost: 0, steps0: 0, steps1: 0, wake: null, timer: null, listener: false };
-
-function onRaw(e) {
-  if (!rec.on) return;
-  const dv = e.target.value;
-  if (dv.byteLength < 20) return;
-  const seq = dv.getUint16(0, true);
-  if (rec.last !== null) {
-    const gap = (seq - rec.last - 1) & 0xFFFF;
-    if (gap > 0 && gap < 1000) { rec.lost += gap; rec.pkt += gap; }
-  }
-  rec.last = seq;
-  for (let k = 0; k < 3; k++) {
-    const o = 2 + k * 6;
-    rec.rows.push([rec.pkt * 3 + k, dv.getInt16(o, true), dv.getInt16(o + 2, true), dv.getInt16(o + 4, true)]);
-  }
-  rec.pkt++;
-}
-
-function infoGrab() {
-  const seg = rec.rows.length / 50;
-  const pulsera = (rec.on ? datos.pasos : rec.steps1) - rec.steps0;
-  $("recInfo").textContent = (rec.on ? "Grabando… " : "Grabación lista. ") + seg.toFixed(0) + " s · " + fmt(rec.rows.length) +
-    " muestras · paquetes perdidos: " + rec.lost + " · pasos que contó la pulsera: " + pulsera;
-}
-
-async function iniciarGrab() {
-  rec.rows = []; rec.pkt = 0; rec.last = null; rec.lost = 0; rec.steps0 = datos.pasos; rec.steps1 = datos.pasos; rec.on = true;
-  if (!rec.listener) { chRaw.addEventListener("characteristicvaluechanged", onRaw); rec.listener = true; }
-  await chRaw.startNotifications();
-  await comando(3);
-  try { rec.wake = await navigator.wakeLock.request("screen"); } catch (e) { rec.wake = null; }
-  $("btnGrabar").textContent = "Detener grabación";
-  $("btnCsv").disabled = true; $("btnCompartir").disabled = true;
-  rec.timer = setInterval(infoGrab, 500);
-}
-
-async function cerrarGrab(avisar) {
-  rec.on = false; clearInterval(rec.timer);
-  rec.steps1 = datos.pasos;
-  try { await comando(4); await chRaw.stopNotifications(); } catch (e) { /* ya desconectado */ }
-  if (rec.wake) { try { await rec.wake.release(); } catch (e) {} rec.wake = null; }
-  $("btnGrabar").textContent = "Grabar caminata";
-  infoGrab();
-  const hay = rec.rows.length > 0;
-  $("btnCsv").disabled = !hay; $("btnCompartir").disabled = !hay || !navigator.canShare;
-  if (avisar) aviso("Grabación guardada: " + rec.rows.length + " muestras");
-}
-
-function armarCsv() {
-  const cab = ["# pasos_reales=" + ($("pasosReales").value || ""), "# pasos_pulsera=" + (rec.steps1 - rec.steps0),
-    "# muestras=" + rec.rows.length, "# paquetes_perdidos=" + rec.lost, "# hz=50", "# fecha=" + new Date().toISOString(), "n,ax_mg,ay_mg,az_mg"];
-  return cab.concat(rec.rows.map((r) => r.join(","))).join("\n") + "\n";
-}
-function nombreCsv() { return "caminata_" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-") + ".csv"; }
-
-$("btnGrabar").addEventListener("click", async () => {
-  try { if (rec.on) await cerrarGrab(true); else await iniciarGrab(); } catch (e) { aviso("No se pudo grabar: " + (e.message || e)); }
-});
-$("btnCsv").addEventListener("click", () => {
-  const url = URL.createObjectURL(new Blob([armarCsv()], { type: "text/csv" }));
-  const a = document.createElement("a"); a.href = url; a.download = nombreCsv(); document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
-});
-$("btnCompartir").addEventListener("click", async () => {
-  const f = new File([armarCsv()], nombreCsv(), { type: "text/csv" });
   try {
-    if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: "Caminata SmartBand" });
-    else aviso("Este navegador no puede compartir archivos. Usa Descargar CSV.");
-  } catch (e) { /* cancelado */ }
-});
+    await chProf.writeValue(dv.buffer);
+    await enviarComando(2); // Comando 2 = guardar perfil en memoria flash del ESP32
+    aviso("Perfil guardado en el podómetro");
+  } catch (e) {
+    aviso("Error al guardar perfil en ESP32");
+  }
+}
 
 $("btnConectar").addEventListener("click", conectar);
-$("btnPerfil").addEventListener("click", enviarPerfil);
+$("btnPerfil").addEventListener("click", guardarPerfil);
+
 $("meta").addEventListener("change", () => {
   const m = Math.round(Number($("meta").value));
-  if (m >= 1000 && m <= 60000) { meta = m; localStorage.setItem("sb_meta", String(m)); pintar(); }
-});
-$("btnReset").addEventListener("click", async () => {
-  if (!confirm("¿Poner los pasos en 0?")) return;
-  try { await comando(1); aviso("Pasos en 0"); } catch (e) { aviso("No se pudo reiniciar"); }
-});
-$("btnDia").addEventListener("click", async () => {
-  if (!confirm("¿Guardar el día de hoy y reiniciar el contador?")) return;
-  guardarHoy();
-  try { await comando(1); aviso("Día guardado"); } catch (e) { aviso("No se pudo reiniciar"); }
+  if (m >= 1000 && m <= 60000) {
+    meta = m;
+    localStorage.setItem("sb_meta", String(m));
+    pintar();
+    pintarHist();
+    aviso("Meta actualizada a " + fmt(meta) + " pasos");
+  }
 });
 
-/* ---------- instalacion como app ---------- */
+$("btnReset").addEventListener("click", async () => {
+  const ok = await confirmarAccion(
+    "¿Reiniciar pasos a 0?",
+    "Se enviará el comando de reinicio al XIAO ESP32-C3 y el contador volverá a 0.",
+    "Sí, reiniciar"
+  );
+  if (!ok) return;
+  try {
+    await enviarComando(1); // Comando 1 = reset pasos
+    datos = { pasos: 0, kcal: 0, metros: 0 };
+    pintar();
+    aviso("Contador reiniciado a 0");
+  } catch (e) {
+    aviso("No se pudo enviar el reinicio");
+  }
+});
+
+$("btnDia").addEventListener("click", async () => {
+  const ok = await confirmarAccion(
+    "¿Cerrar el día actual?",
+    "Se guardarán tus " + fmt(datos.pasos) + " pasos en el historial y el contador del podómetro se reiniciará a 0.",
+    "Guardar y reiniciar"
+  );
+  if (!ok) return;
+  guardarHoy();
+  try {
+    await enviarComando(1);
+    datos = { pasos: 0, kcal: 0, metros: 0 };
+    pintar();
+    aviso("Día cerrado y guardado");
+  } catch (e) {
+    aviso("Historial guardado, pero falló el reinicio en el ESP32");
+  }
+});
+
+/* ---------- PWA e Inicialización ---------- */
 let promptInstalar = null;
-window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); promptInstalar = e; $("btnInstalar").style.display = "block"; });
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  promptInstalar = e;
+  $("btnInstalar").style.display = "block";
+});
+
 $("btnInstalar").addEventListener("click", async () => {
   if (!promptInstalar) return;
   promptInstalar.prompt();
   await promptInstalar.userChoice;
-  promptInstalar = null; $("btnInstalar").style.display = "none";
+  promptInstalar = null;
+  $("btnInstalar").style.display = "none";
 });
-window.addEventListener("appinstalled", () => { $("btnInstalar").style.display = "none"; aviso("App instalada"); });
-if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+
+window.addEventListener("appinstalled", () => {
+  $("btnInstalar").style.display = "none";
+  aviso("App instalada en pantalla de inicio");
+});
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  });
+}
+
+// Cargar datos guardados de hoy al abrir la app sin conexión BLE aún
+const histInicial = leerHist()[fechaISO(0)];
+if (histInicial) {
+  datos.pasos = histInicial.pasos || 0;
+  datos.kcal = histInicial.kcal || 0;
+  datos.metros = histInicial.metros || 0;
+}
 
 $("meta").value = String(meta);
-if (!("bluetooth" in navigator)) { $("aviso").style.display = "block"; $("btnConectar").disabled = true; }
+if (!("bluetooth" in navigator)) {
+  $("aviso").style.display = "block";
+  $("btnConectar").disabled = true;
+}
+
 pintar();
 pintarHist();
+// Intento silencioso de auto-conexión al abrir la app
+intentarAutoConectarPrevio();
 </script>
 </body>
 </html>
