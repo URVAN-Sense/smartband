@@ -1,5 +1,5 @@
 "use strict";
-const CACHE = "smartband-v1";
+const CACHE = "smartband-v2";
 const ARCHIVOS = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png"];
 
 self.addEventListener("install", (e) => {
@@ -12,8 +12,11 @@ self.addEventListener("activate", (e) => {
   );
 });
 
-// Primero lo guardado (abre al instante y sin internet); si no esta, se pide a la red.
+// Con internet: siempre la version mas nueva. Sin internet: la ultima guardada.
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
-  e.respondWith(caches.match(e.request).then((r) => r || fetch(e.request)));
+  e.respondWith(
+    fetch(e.request).then((r) => { const copia = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copia)); return r; })
+      .catch(() => caches.match(e.request))
+  );
 });

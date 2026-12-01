@@ -135,6 +135,21 @@
   </section>
 
   <section class="card">
+    <h2>Calibrar el contador de pasos</h2>
+    <div class="form">
+      <p class="note" style="margin:0">Graba una caminata para ajustar el contador con tus datos reales.
+        Mantén esta pantalla abierta mientras caminas (se queda encendida sola) y cuenta tus pasos o usa tu app de salud.</p>
+      <button id="btnGrabar" disabled>Grabar caminata</button>
+      <div id="recInfo" class="note">Sin grabación.</div>
+      <label>Pasos reales de esa caminata<input id="pasosReales" type="number" inputmode="numeric" min="0" step="1" placeholder="Ej. 150"></label>
+      <div class="row">
+        <button class="sec" id="btnCsv" disabled>Descargar CSV</button>
+        <button class="sec" id="btnCompartir" disabled>Compartir CSV</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
     <h2>Últimos días</h2>
     <div class="hist" id="hist"></div>
     <p class="note" id="histNota">Aún no hay días guardados.</p>
@@ -154,12 +169,13 @@ const UUID = {
   svc:  "5a1c0000-8b3e-4d62-9f0a-7c2e1b4d6a10",
   data: "5a1c0001-8b3e-4d62-9f0a-7c2e1b4d6a10",
   prof: "5a1c0002-8b3e-4d62-9f0a-7c2e1b4d6a10",
-  cmd:  "5a1c0003-8b3e-4d62-9f0a-7c2e1b4d6a10"
+  cmd:  "5a1c0003-8b3e-4d62-9f0a-7c2e1b4d6a10",
+  raw:  "5a1c0004-8b3e-4d62-9f0a-7c2e1b4d6a10"
 };
 const $ = (id) => document.getElementById(id);
 const RING = 339.292;
 
-let dev = null, chData = null, chProf = null, chCmd = null;
+let dev = null, chData = null, chProf = null, chCmd = null, chRaw = null;
 let datos = { pasos: 0, kcal: 0, metros: 0 };
 let meta = Number(localStorage.getItem("sb_meta")) || 10000;
 let conectando = false;
@@ -177,6 +193,7 @@ function estado(txt, clase) {
 
 function habilitar(on) {
   ["btnPerfil", "btnDia", "btnReset"].forEach((id) => { $(id).disabled = !on; });
+  $("btnGrabar").disabled = !(on && chRaw);
 }
 
 function fmt(n, d = 0) { return n.toLocaleString("es-MX", { minimumFractionDigits: d, maximumFractionDigits: d }); }
@@ -237,6 +254,7 @@ async function abrir() {
   chData = await svc.getCharacteristic(UUID.data);
   chProf = await svc.getCharacteristic(UUID.prof);
   chCmd = await svc.getCharacteristic(UUID.cmd);
+  try { chRaw = await svc.getCharacteristic(UUID.raw); } catch (e) { chRaw = null; }
   chData.addEventListener("characteristicvaluechanged", (e) => leerDatos(e.target.value));
   await chData.startNotifications();
   leerDatos(await chData.readValue());
@@ -259,6 +277,7 @@ async function reintentar() {
 }
 
 function alDesconectar() {
+  if (rec.on) cerrarGrab(false);
   habilitar(false);
   estado("Reconectando…", "busy");
   reintentar();
@@ -292,6 +311,79 @@ async function enviarPerfil() {
 }
 
 async function comando(n) { await chCmd.writeValue(Uint8Array.of(n)); }
+
+/* ---------- calibracion: grabar el acelerometro ---------- */
+const rec = { on: false, rows: [], pkt: 0, last: null, lost: 0, steps0: 0, steps1: 0, wake: null, timer: null, listener: false };
+
+function onRaw(e) {
+  if (!rec.on) return;
+  const dv = e.target.value;
+  if (dv.byteLength < 20) return;
+  const seq = dv.getUint16(0, true);
+  if (rec.last !== null) {
+    const gap = (seq - rec.last - 1) & 0xFFFF;
+    if (gap > 0 && gap < 1000) { rec.lost += gap; rec.pkt += gap; }
+  }
+  rec.last = seq;
+  for (let k = 0; k < 3; k++) {
+    const o = 2 + k * 6;
+    rec.rows.push([rec.pkt * 3 + k, dv.getInt16(o, true), dv.getInt16(o + 2, true), dv.getInt16(o + 4, true)]);
+  }
+  rec.pkt++;
+}
+
+function infoGrab() {
+  const seg = rec.rows.length / 50;
+  const pulsera = (rec.on ? datos.pasos : rec.steps1) - rec.steps0;
+  $("recInfo").textContent = (rec.on ? "Grabando… " : "Grabación lista. ") + seg.toFixed(0) + " s · " + fmt(rec.rows.length) +
+    " muestras · paquetes perdidos: " + rec.lost + " · pasos que contó la pulsera: " + pulsera;
+}
+
+async function iniciarGrab() {
+  rec.rows = []; rec.pkt = 0; rec.last = null; rec.lost = 0; rec.steps0 = datos.pasos; rec.steps1 = datos.pasos; rec.on = true;
+  if (!rec.listener) { chRaw.addEventListener("characteristicvaluechanged", onRaw); rec.listener = true; }
+  await chRaw.startNotifications();
+  await comando(3);
+  try { rec.wake = await navigator.wakeLock.request("screen"); } catch (e) { rec.wake = null; }
+  $("btnGrabar").textContent = "Detener grabación";
+  $("btnCsv").disabled = true; $("btnCompartir").disabled = true;
+  rec.timer = setInterval(infoGrab, 500);
+}
+
+async function cerrarGrab(avisar) {
+  rec.on = false; clearInterval(rec.timer);
+  rec.steps1 = datos.pasos;
+  try { await comando(4); await chRaw.stopNotifications(); } catch (e) { /* ya desconectado */ }
+  if (rec.wake) { try { await rec.wake.release(); } catch (e) {} rec.wake = null; }
+  $("btnGrabar").textContent = "Grabar caminata";
+  infoGrab();
+  const hay = rec.rows.length > 0;
+  $("btnCsv").disabled = !hay; $("btnCompartir").disabled = !hay || !navigator.canShare;
+  if (avisar) aviso("Grabación guardada: " + rec.rows.length + " muestras");
+}
+
+function armarCsv() {
+  const cab = ["# pasos_reales=" + ($("pasosReales").value || ""), "# pasos_pulsera=" + (rec.steps1 - rec.steps0),
+    "# muestras=" + rec.rows.length, "# paquetes_perdidos=" + rec.lost, "# hz=50", "# fecha=" + new Date().toISOString(), "n,ax_mg,ay_mg,az_mg"];
+  return cab.concat(rec.rows.map((r) => r.join(","))).join("\n") + "\n";
+}
+function nombreCsv() { return "caminata_" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-") + ".csv"; }
+
+$("btnGrabar").addEventListener("click", async () => {
+  try { if (rec.on) await cerrarGrab(true); else await iniciarGrab(); } catch (e) { aviso("No se pudo grabar: " + (e.message || e)); }
+});
+$("btnCsv").addEventListener("click", () => {
+  const url = URL.createObjectURL(new Blob([armarCsv()], { type: "text/csv" }));
+  const a = document.createElement("a"); a.href = url; a.download = nombreCsv(); document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+});
+$("btnCompartir").addEventListener("click", async () => {
+  const f = new File([armarCsv()], nombreCsv(), { type: "text/csv" });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: "Caminata SmartBand" });
+    else aviso("Este navegador no puede compartir archivos. Usa Descargar CSV.");
+  } catch (e) { /* cancelado */ }
+});
 
 $("btnConectar").addEventListener("click", conectar);
 $("btnPerfil").addEventListener("click", enviarPerfil);
