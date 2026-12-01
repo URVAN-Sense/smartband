@@ -379,10 +379,10 @@
         </label>
       </div>
       <label>Meta diaria de pasos
-        <input id="meta" type="number" inputmode="numeric" min="1000" max="60000" step="500" value="10000">
+        <input id="meta" type="number" inputmode="numeric" min="100" max="60000" step="100" value="10000">
       </label>
-      <button id="btnPerfil" disabled>Guardar perfil en ESP32</button>
-      <p class="note">Envía tu peso y estatura al XIAO ESP32-C3 (comando 2) para persistir el cálculo de distancia y calorías en memoria flash.</p>
+      <button id="btnPerfil">Guardar perfil y meta</button>
+      <p class="note">Actualiza la meta en la app y envía tu peso y estatura al XIAO ESP32-C3 (comando 2) si está conectado.</p>
     </div>
   </section>
 </main>
@@ -440,7 +440,7 @@ function setEstado(txt, clase) {
 }
 
 function habilitarControles(on) {
-  ["btnPerfil", "btnDia", "btnReset"].forEach((id) => { $(id).disabled = !on; });
+  ["btnDia", "btnReset"].forEach((id) => { $(id).disabled = !on; });
 }
 
 function fmt(n, d = 0) {
@@ -450,7 +450,7 @@ function fmt(n, d = 0) {
 function fechaISO(offsetDias = 0) {
   const d = new Date();
   d.setDate(d.getDate() + offsetDias);
-  return d.toLocaleDateString("sv-SE"); // YYYY-MM-DD en zona horaria local
+  return d.toLocaleDateString("sv-SE");
 }
 
 /* ---------- Modal accesible ---------- */
@@ -484,7 +484,6 @@ function leerHist() {
 function guardarHoy() {
   const h = leerHist();
   const claveHoy = fechaISO(0);
-  // Si el ESP32 sigue conectado, guardamos el valor vivo (o el máximo acumulado si se reinició a mitad del día)
   h[claveHoy] = {
     pasos: datos.pasos,
     kcal: Math.round(datos.kcal),
@@ -517,7 +516,6 @@ function pintarHist() {
   const suma7 = ultimos7.reduce((acc, d) => acc + d.pasos, 0);
   $("histPromedio").textContent = "Promedio: " + fmt(Math.round(suma7 / 7)) + " pasos";
 
-  // Posición proporcional de la línea de meta
   const alturaMaxPx = 96;
   const posMetaPx = Math.round((meta / maxPasos) * alturaMaxPx);
   $("goalLine").style.bottom = (22 + posMetaPx) + "px";
@@ -568,6 +566,19 @@ function pintar() {
   $("eqSoda").textContent = fmt(kcal / 140, 1);
 
   if (dev && dev.gatt.connected) guardarHoy();
+}
+
+function aplicarMetaDesdeInput(mostrarToast = false) {
+  const m = Math.round(Number($("meta").value));
+  if (m >= 100 && m <= 60000) {
+    meta = m;
+    localStorage.setItem("sb_meta", String(m));
+    pintar();
+    pintarHist();
+    if (mostrarToast) aviso("Meta actualizada a " + fmt(meta) + " pasos");
+    return true;
+  }
+  return false;
 }
 
 /* ---------- Web Bluetooth API + Reconexión Automática ---------- */
@@ -630,7 +641,7 @@ function iniciarBucleReconexion() {
       await suscribirGATT();
       aviso("Podómetro reconectado");
     } catch (e) {
-      // Sigue fuera de rango; reintentará en 3 segundos
+      // Reintentará en 3 segundos
     } finally {
       conectando = false;
     }
@@ -665,20 +676,17 @@ async function conectar() {
   $("btnConectar").disabled = true;
 
   try {
-    // 1. Si ya tenemos referencia del dispositivo en memoria, intentamos reconectar directo
     if (dev) {
       await suscribirGATT();
       return;
     }
 
-    // 2. Intentar recuperar dispositivo ya emparejado sin abrir menú del sistema
     setEstado("Buscando guardado…", "busy");
     if (await intentarAutoConectarPrevio()) {
       aviso("Conectado automáticamente");
       return;
     }
 
-    // 3. Respaldo: abrir selector nativo de Web Bluetooth
     setEstado("Seleccionando…", "busy");
     dev = await navigator.bluetooth.requestDevice({
       filters: [{ name: "SmartBand-Pasos" }, { services: [UUID.svc] }],
@@ -705,6 +713,20 @@ async function enviarComando(codigo) {
 }
 
 async function guardarPerfil() {
+  // 1. Actualizar siempre la meta diaria en la interfaz y localStorage
+  const metaValida = aplicarMetaDesdeInput(false);
+  if (!metaValida) {
+    aviso("Meta inválida (usa entre 100 y 60,000 pasos)");
+    return;
+  }
+
+  // 2. Si no está conectado por BLE, avisar que la meta ya se aplicó arriba
+  if (!dev || !dev.gatt.connected || !chProf) {
+    aviso("Meta actualizada (conecta el podómetro para guardar peso/estatura)");
+    return;
+  }
+
+  // 3. Validar y enviar peso + estatura al XIAO ESP32-C3
   const peso = parseFloat($("peso").value);
   const alt = parseInt($("alt").value, 10);
 
@@ -719,26 +741,25 @@ async function guardarPerfil() {
 
   try {
     await chProf.writeValue(dv.buffer);
-    await enviarComando(2); // Comando 2 = guardar perfil en memoria flash del ESP32
-    aviso("Perfil guardado en el podómetro");
+    await enviarComando(2); // Guardar en flash del ESP32
+
+    // Esperar 200 ms a que el ESP32 recalcule kcal y metros y leer de nuevo
+    await new Promise((r) => setTimeout(r, 200));
+    leerPerfil(await chProf.readValue());
+    leerDatos(await chData.readValue());
+
+    aviso("Perfil y meta guardados correctamente");
   } catch (e) {
-    aviso("Error al guardar perfil en ESP32");
+    aviso("Error al sincronizar perfil con el ESP32");
   }
 }
 
 $("btnConectar").addEventListener("click", conectar);
 $("btnPerfil").addEventListener("click", guardarPerfil);
 
-$("meta").addEventListener("change", () => {
-  const m = Math.round(Number($("meta").value));
-  if (m >= 1000 && m <= 60000) {
-    meta = m;
-    localStorage.setItem("sb_meta", String(m));
-    pintar();
-    pintarHist();
-    aviso("Meta actualizada a " + fmt(meta) + " pasos");
-  }
-});
+// Actualiza el anillo en tiempo real mientras escribes la meta
+$("meta").addEventListener("input", () => aplicarMetaDesdeInput(false));
+$("meta").addEventListener("change", () => aplicarMetaDesdeInput(true));
 
 $("btnReset").addEventListener("click", async () => {
   const ok = await confirmarAccion(
@@ -748,7 +769,7 @@ $("btnReset").addEventListener("click", async () => {
   );
   if (!ok) return;
   try {
-    await enviarComando(1); // Comando 1 = reset pasos
+    await enviarComando(1);
     datos = { pasos: 0, kcal: 0, metros: 0 };
     pintar();
     aviso("Contador reiniciado a 0");
@@ -802,7 +823,6 @@ if ("serviceWorker" in navigator) {
   });
 }
 
-// Cargar datos guardados de hoy al abrir la app sin conexión BLE aún
 const histInicial = leerHist()[fechaISO(0)];
 if (histInicial) {
   datos.pasos = histInicial.pasos || 0;
@@ -818,7 +838,6 @@ if (!("bluetooth" in navigator)) {
 
 pintar();
 pintarHist();
-// Intento silencioso de auto-conexión al abrir la app
 intentarAutoConectarPrevio();
 </script>
 </body>
