@@ -379,10 +379,10 @@
         </label>
       </div>
       <label>Meta diaria de pasos
-        <input id="meta" type="number" inputmode="numeric" min="100" max="60000" step="100" value="10000">
+        <input id="meta" type="number" inputmode="numeric" min="500" max="65000" step="100" value="10000">
       </label>
       <button id="btnPerfil">Guardar perfil y meta</button>
-      <p class="note">Actualiza la meta en la app y envía tu peso y estatura al XIAO ESP32-C3 (comando 2) si está conectado.</p>
+      <p class="note">Sincroniza tu peso, estatura y meta diaria en la pantalla OLED del XIAO ESP32-C3.</p>
     </div>
   </section>
 </main>
@@ -570,7 +570,7 @@ function pintar() {
 
 function aplicarMetaDesdeInput(mostrarToast = false) {
   const m = Math.round(Number($("meta").value));
-  if (m >= 100 && m <= 60000) {
+  if (m >= 500 && m <= 65000) {
     meta = m;
     localStorage.setItem("sb_meta", String(m));
     pintar();
@@ -596,6 +596,16 @@ function leerPerfil(dv) {
   if (dv.byteLength < 4) return;
   $("peso").value = (dv.getUint16(0, true) / 10).toFixed(1);
   $("alt").value = String(dv.getUint16(2, true));
+  if (dv.byteLength >= 6) {
+    const metaRemota = dv.getUint16(4, true);
+    if (metaRemota >= 500 && metaRemota <= 65000) {
+      meta = metaRemota;
+      $("meta").value = String(metaRemota);
+      localStorage.setItem("sb_meta", String(metaRemota));
+      pintar();
+      pintarHist();
+    }
+  }
 }
 
 function detenerReconexion() {
@@ -716,17 +726,17 @@ async function guardarPerfil() {
   // 1. Actualizar siempre la meta diaria en la interfaz y localStorage
   const metaValida = aplicarMetaDesdeInput(false);
   if (!metaValida) {
-    aviso("Meta inválida (usa entre 100 y 60,000 pasos)");
+    aviso("Meta inválida (usa entre 500 y 65,000 pasos)");
     return;
   }
 
-  // 2. Si no está conectado por BLE, avisar que la meta ya se aplicó arriba
+  // 2. Si no está conectado por BLE, avisar que la meta ya se aplicó en la app
   if (!dev || !dev.gatt.connected || !chProf) {
-    aviso("Meta actualizada (conecta el podómetro para guardar peso/estatura)");
+    aviso("Meta actualizada en la app (conecta el podómetro para enviarla a la pantalla)");
     return;
   }
 
-  // 3. Validar y enviar peso + estatura al XIAO ESP32-C3
+  // 3. Validar y enviar peso, estatura y meta (6 bytes) al XIAO ESP32-C3
   const peso = parseFloat($("peso").value);
   const alt = parseInt($("alt").value, 10);
 
@@ -735,9 +745,10 @@ async function guardarPerfil() {
     return;
   }
 
-  const dv = new DataView(new ArrayBuffer(4));
+  const dv = new DataView(new ArrayBuffer(6));
   dv.setUint16(0, Math.round(peso * 10), true);
   dv.setUint16(2, alt, true);
+  dv.setUint16(4, meta, true);
 
   try {
     await chProf.writeValue(dv.buffer);
@@ -748,7 +759,7 @@ async function guardarPerfil() {
     leerPerfil(await chProf.readValue());
     leerDatos(await chData.readValue());
 
-    aviso("Perfil y meta guardados correctamente");
+    aviso("Perfil y meta guardados en el podómetro");
   } catch (e) {
     aviso("Error al sincronizar perfil con el ESP32");
   }
