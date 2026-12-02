@@ -726,7 +726,7 @@ async function guardarPerfil() {
   // 1. Actualizar siempre la meta diaria en la interfaz y localStorage
   const metaValida = aplicarMetaDesdeInput(false);
   if (!metaValida) {
-    aviso("Meta inválida (usa entre 500 y 65,000 pasos)");
+    aviso("Meta inválida (usa entre 100 y 65,000 pasos)");
     return;
   }
 
