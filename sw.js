@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "smartband-pasos-v3";
+const CACHE_NAME = "smartband-pasos-v4";
 const ASSETS = [
   "./",
   "./index.html",
