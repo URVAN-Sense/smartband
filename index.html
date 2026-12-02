@@ -379,7 +379,7 @@
         </label>
       </div>
       <label>Meta diaria de pasos
-        <input id="meta" type="number" inputmode="numeric" min="500" max="65000" step="100" value="10000">
+        <input id="meta" type="number" inputmode="numeric" min="100" max="65000" step="100" value="10000">
       </label>
       <button id="btnPerfil">Guardar perfil y meta</button>
       <p class="note">Sincroniza tu peso, estatura y meta diaria en la pantalla OLED del XIAO ESP32-C3.</p>
@@ -570,7 +570,7 @@ function pintar() {
 
 function aplicarMetaDesdeInput(mostrarToast = false) {
   const m = Math.round(Number($("meta").value));
-  if (m >= 500 && m <= 65000) {
+  if (m >= 100 && m <= 65000) {
     meta = m;
     localStorage.setItem("sb_meta", String(m));
     pintar();
@@ -598,7 +598,7 @@ function leerPerfil(dv) {
   $("alt").value = String(dv.getUint16(2, true));
   if (dv.byteLength >= 6) {
     const metaRemota = dv.getUint16(4, true);
-    if (metaRemota >= 500 && metaRemota <= 65000) {
+    if (metaRemota >= 100 && metaRemota <= 65000) {
       meta = metaRemota;
       $("meta").value = String(metaRemota);
       localStorage.setItem("sb_meta", String(metaRemota));
